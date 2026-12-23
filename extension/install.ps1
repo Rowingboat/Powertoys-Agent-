@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $packageName = 'AgentStatusDock.Extension'
-$msix = Join-Path $PSScriptRoot 'dist\AgentStatusDock-0.1.0-x64.msix'
+$msix = Join-Path $PSScriptRoot 'dist\AgentStatusDock-0.1.1-x64.msix'
 $cer = Join-Path $PSScriptRoot 'dist\AgentStatusDock-dev.cer'
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()

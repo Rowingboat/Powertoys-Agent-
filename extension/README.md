@@ -65,6 +65,10 @@ the staging folder explicitly. The staged payload is:
 ## Signing / manifest invariants
 
 - COM class id: `D0D4BFCF-6DC2-4EFE-89DF-8A8EB66ED13F` (must equal the manifest `ClassId`).
+- The package is an extension only. `<uap:VisualElements ... AppListEntry="none">` in
+  `Package.appxmanifest` keeps it out of the Start menu while Windows Settings → Apps →
+  Installed apps still lists it for management/uninstall. Keep the `<Application>` entry and
+  its COM/app-extension declarations; `AppListEntry` hides the icon, it doesn't remove the app.
 - `Package.appxmanifest` `Publisher` must exactly equal the **leaf** code-signing
   certificate subject. The sample package uses `CN=AgentStatusDock Package`.
 - A self-signed leaf needs a trusted root. In our test the root was a local CA
@@ -81,7 +85,7 @@ the staging folder explicitly. The staged payload is:
 
 ## Install / debug
 
-`dist/AgentStatusDock-0.1.0-x64.msix` is the author's signed sample package;
+`dist/AgentStatusDock-0.1.1-x64.msix` is the author's signed sample package;
 `dist/AgentStatusDock-dev.cer` is its public root. The sample `install.ps1` runs one
 UAC elevation, adds the root to the two machine stores, and calls
 `Add-AppxPackage`. Afterwards run `Reload` in Command Palette, enable Dock in its

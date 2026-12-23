@@ -28,7 +28,7 @@
 
 ## 2. 快速体验：仓库里的示例自签名包
 
-`extension/dist/AgentStatusDock-0.1.0-x64.msix` 和 `dist/AgentStatusDock-dev.cer` 是用仓库
+`extension/dist/AgentStatusDock-0.1.1-x64.msix` 和 `dist/AgentStatusDock-dev.cer` 是用仓库
 自带的本地开发证书签的，适用于自用和测试，**不是**公开可信的发行签名。请先阅读
 `extension/install.ps1` 与 `build.ps1`，确认接受后再安装；在安全上更推荐第 3 节的自签流程。
 
@@ -45,7 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\extension\install.ps1
 1. 通过标准 Windows UAC 请求管理员权限；
 2. 把 `dist\AgentStatusDock-dev.cer`（示例包的本地根 CA）加入本机的
    `TrustedPeople` 与 `Root` 证书存储；
-3. 执行 `Add-AppxPackage dist\AgentStatusDock-0.1.0-x64.msix`；
+3. 执行 `Add-AppxPackage dist\AgentStatusDock-0.1.1-x64.msix`；
 4. 提示你到 Command Palette 执行 `Reload` 并启用 Dock。
 
 手动等价命令（管理员 PowerShell）：
@@ -53,7 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\extension\install.ps1
 ```powershell
 certutil -addstore -f TrustedPeople .\extension\dist\AgentStatusDock-dev.cer
 certutil -addstore -f Root .\extension\dist\AgentStatusDock-dev.cer
-Add-AppxPackage .\extension\dist\AgentStatusDock-0.1.0-x64.msix
+Add-AppxPackage .\extension\dist\AgentStatusDock-0.1.1-x64.msix
 ```
 
 安装后：
@@ -147,7 +147,7 @@ Export-Certificate -Cert $root -FilePath .\my-agent-dock-root.cer
 
 如果 `signtool` 不在 PATH 里，用 `-SignTool <路径>` 指定。脚本先让它找 `winapp`，也可以
 用 `-WinappExe <路径>`。成功后会生成更新后的
-`extension\dist\AgentStatusDock-0.1.0-x64.msix`；原来的符号文件不会被自动覆盖。
+`extension\dist\AgentStatusDock-0.1.1-x64.msix`；原来的符号文件不会被自动覆盖。
 如果你改了 Publisher，**之前的示例说明和示例 `install.ps1` 就不再适配你的包**。
 
 在**管理员 PowerShell**里信任你自己的根证书（不是示例的证书）：
@@ -155,7 +155,7 @@ Export-Certificate -Cert $root -FilePath .\my-agent-dock-root.cer
 ```powershell
 certutil -addstore -f TrustedPeople .\my-agent-dock-root.cer
 certutil -addstore -f Root .\my-agent-dock-root.cer
-Add-AppxPackage .\extension\dist\AgentStatusDock-0.1.0-x64.msix
+Add-AppxPackage .\extension\dist\AgentStatusDock-0.1.1-x64.msix
 ```
 
 实测时，Windows 对“自签 CA 签的叶证书”要求根同时存在于机器级 `TrustedPeople` 与 `Root`

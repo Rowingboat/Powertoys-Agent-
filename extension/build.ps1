@@ -82,13 +82,13 @@ if (-not $env:WINAPP_CLI_CACHE_DIRECTORY) {
 }
 $env:WINAPP_CLI_UPDATE_CHECK = '0'
 $env:WINAPP_CLI_TELEMETRY_OPTOUT = '1'
-$unsigned = Join-Path $artifacts "AgentStatusDock-0.1.0-$Platform-unsigned.msix"
+$unsigned = Join-Path $artifacts "AgentStatusDock-0.1.1-$Platform-unsigned.msix"
 & $WinappExe package $stage --no-sign --output $unsigned
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $finalDir = Join-Path $extensionRoot 'dist'
 New-Item -ItemType Directory -Force -Path $finalDir | Out-Null
-$final = Join-Path $finalDir "AgentStatusDock-0.1.0-$Platform.msix"
+$final = Join-Path $finalDir "AgentStatusDock-0.1.1-$Platform.msix"
 
 if ($SigningThumbprint) {
     if (-not $SignTool) {

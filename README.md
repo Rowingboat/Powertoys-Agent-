@@ -51,7 +51,7 @@ Visual Studio 的 Windows App SDK／Windows SDK 工作负载可以替代单独�
 
 ### 快速体验：仓库里已签名的示例包
 
-`extension/dist/AgentStatusDock-0.1.0-x64.msix` 是用本项目生成的自签名开发证书签的示例包，
+`extension/dist/AgentStatusDock-0.1.1-x64.msix` 是用本项目生成的自签名开发证书签的示例包，
 不是公开 CA 或商店签名。它只是方便体验；**信任它等于信任仓库里的签名私钥**。先阅读
 `extension/install.ps1` 再运行：
 
@@ -64,6 +64,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\extension\install.ps1
 安装后需要在 Command Palette 的 **Dock 编辑模式**把 **Agent 状态** band 加到 Dock；如果使用
 自定义的每显示器布局，还要加到那个显示器的布局里。没有空余位置时也可以运行仓库的
 `node extension/add-dock-band.mjs`（运行前关闭 Command Palette）。
+安装后它**不会出现在开始菜单的应用列表里**，但仍会出现在 Windows 设置的“应用 > 已安装的
+应用”中，可以从那里管理或卸载。
 
 ### 安装 Agent 适配器
 
