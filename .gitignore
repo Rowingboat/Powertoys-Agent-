@@ -1,0 +1,26 @@
+# Node
+node_modules/
+
+# Build output
+extension/artifacts/
+extension/AgentStatusDock/bin/
+extension/AgentStatusDock/obj/
+extension/tests/bin/
+extension/tests/obj/
+tests/**/__pycache__/
+*.log
+
+# Local secrets: never commit private keys or signing material
+.tools/
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+signing-*.txt
+
+# Local PowerShell / editor files
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db

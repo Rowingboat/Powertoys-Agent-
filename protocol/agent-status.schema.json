@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.agent-status-dock/schema/v1/agent-status.schema.json",
+  "title": "Agent Status Dock snapshot v1",
+  "description": "One provider's status written atomically to %LOCALAPPDATA%\\AgentStatusDock\\providers\\<provider.id>.json. Extra fields are reserved for forward-compatible additions and are ignored by v1 readers.",
+  "type": "object",
+  "required": ["schemaVersion", "provider", "state", "liveness", "heartbeatAt", "attention", "session"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "provider": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "Stable provider id. Also the snapshot filename (without .json). Built-ins: dsh, claude-code."
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 }
+      }
+    },
+    "state": {
+      "enum": ["offline", "idle", "working", "needs_user", "error"],
+      "description": "offline=not started; idle=started without work; working=executing; needs_user=blocked on the user; error=failed and likely needs attention."
+    },
+    "liveness": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "ttlMs"],
+          "properties": {
+            "mode": { "const": "heartbeat" },
+            "ttlMs": { "type": "integer", "minimum": 1000, "maximum": 86400000 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode"],
+          "properties": { "mode": { "const": "session" } }
+        }
+      ]
+    },
+    "heartbeatAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "attention": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/attention" }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "sessionCount": { "type": "number", "minimum": 0 },
+        "workingCount": { "type": "number", "minimum": 0 },
+        "waitingCount": { "type": "number", "minimum": 0 }
+      }
+    },
+    "session": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/session" }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "needs_user" } }, "required": ["state"] },
+      "then": { "properties": { "attention": { "$ref": "#/$defs/attention" } } }
+    }
+  ],
+  "$defs": {
+    "attention": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["approval", "permission", "question", "plan_review", "error", "other"] },
+        "message": { "type": "string", "maxLength": 500 },
+        "since": { "type": "string", "format": "date-time" }
+      }
+    },
+    "session": {
+      "type": "object",
+      "required": ["id", "title", "state"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "title": { "type": "string", "maxLength": 500 },
+        "state": { "enum": ["idle", "working", "needs_user", "error"] },
+        "model": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "provider": { "type": "string", "maxLength": 100 }
+          }
+        },
+        "context": {
+          "type": "object",
+          "properties": {
+            "usedTokens": { "type": "number", "minimum": 0 },
+            "limitTokens": { "type": "number", "minimum": 0 },
+            "percent": { "type": "number", "minimum": 0 },
+            "estimated": { "type": "boolean" }
+          }
+        },
+        "tokens": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 },
+          "properties": {
+            "totalTokens": { "type": "number", "minimum": 0 },
+            "uncachedInputTokens": { "type": "number", "minimum": 0 },
+            "cacheReadTokens": { "type": "number", "minimum": 0 },
+            "cacheWriteTokens": { "type": "number", "minimum": 0 },
+            "outputTokens": { "type": "number", "minimum": 0 },
+            "reasoningTokens": { "type": "number", "minimum": 0 }
+          }
+        },
+        "tasks": {
+          "type": "object",
+          "required": ["items"],
+          "properties": {
+            "completed": { "type": "number", "minimum": 0 },
+            "total": { "type": "number", "minimum": 0 },
+            "inProgress": { "type": "number", "minimum": 0 },
+            "current": { "type": "string", "maxLength": 300 },
+            "items": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "required": ["title", "status"],
+                "properties": {
+                  "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+                  "status": { "enum": ["pending", "in_progress", "completed"] }
+                }
+              }
+            }
+          }
+        },
+        "activity": { "type": "string", "maxLength": 300 }
+      }
+    }
+  }
+}

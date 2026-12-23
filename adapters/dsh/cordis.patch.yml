@@ -1,0 +1,4 @@
+- insert:
+    - id: agent-status-dock-dsh
+      name: '@local/agent-status-dock-dsh'
+      config: {}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Agent 状态栏 — DSH",
+    "description": "把 DSH 的实时会话状态、上下文用量、Token 消耗和任务进度发布到 PowerToys 命令面板的 Agent 状态栏。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Agent Status Dock — DSH",
+    "description": "Publishes live DSH session state, context usage, token totals and task progress to the PowerToys Command Palette Agent Status Dock.",
+    "detail": "docs/DETAIL.md"
+  }
+}

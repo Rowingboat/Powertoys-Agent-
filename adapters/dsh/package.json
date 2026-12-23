@@ -1,0 +1,25 @@
+{
+  "name": "@local/agent-status-dock-dsh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Publishes Live DSH agent status to the Agent Status Dock (PowerToys Command Palette).",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
