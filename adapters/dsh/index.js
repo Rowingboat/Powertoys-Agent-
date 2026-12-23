@@ -19,6 +19,8 @@ const WATCH_EVENTS = new Set([
   'model/selection',
   'tool/call',
   'tool/result',
+  'approval/asked',
+  'approval/decided',
 ]);
 
 function finiteNumber(value) {
@@ -106,6 +108,10 @@ export function apply(ctx, config = {}) {
   const activeTools = new Map();
   // agentId -> Map<callId, attention token> for explicit Windows elevation calls
   const elevationTools = new Map();
+  // agentId -> Map<approval id, attention token> from durable approval events.
+  // The approval/request waterfall may be claimed by an earlier answerer, so
+  // these session events are the reliable observer source for the popup.
+  const approvalEvents = new Map();
   let disposed = false;
   let refreshTimer;
 
@@ -164,6 +170,41 @@ export function apply(ctx, config = {}) {
       entries?.delete(token);
     }
     if (map.size === 0) elevationTools.delete(agentId);
+    if (entries && entries.size === 0) pending.delete(agentId);
+  };
+
+  const addApprovalEventAttention = (agentId, approval) => {
+    const approvalId = approval?.id === undefined ? undefined : String(approval.id);
+    if (approvalId === undefined) return;
+    let map = approvalEvents.get(agentId);
+    if (!map) {
+      map = new Map();
+      approvalEvents.set(agentId, map);
+    }
+    if (map.has(approvalId)) return;
+    const toolName = typeof approval?.toolName === 'string' && approval.toolName
+      ? truncateText(approval.toolName, 100)
+      : '工具请求';
+    const token = addAttention(agentId, {
+      kind: 'approval',
+      message: `等待批准：${toolName}`,
+      since: nowIso(),
+    });
+    map.set(approvalId, token);
+  };
+
+  const clearApprovalEventAttention = (agentId, approvalId) => {
+    const map = approvalEvents.get(agentId);
+    if (!map) return;
+    const entries = pendingFor(agentId, false);
+    const keys = approvalId === undefined ? [...map.keys()] : [approvalId];
+    for (const key of keys) {
+      const token = map.get(key);
+      if (token === undefined) continue;
+      map.delete(key);
+      entries?.delete(token);
+    }
+    if (map.size === 0) approvalEvents.delete(agentId);
     if (entries && entries.size === 0) pending.delete(agentId);
   };
 
@@ -336,6 +377,7 @@ export function apply(ctx, config = {}) {
       errors.delete(id);
       activeTools.delete(id);
       elevationTools.delete(id);
+      approvalEvents.delete(id);
     }
     scheduleRefresh(0);
   });
@@ -345,6 +387,7 @@ export function apply(ctx, config = {}) {
     if (payload?.status === 'idle' && id !== undefined) {
       activeTools.delete(id);
       clearElevationAttention(id);
+      clearApprovalEventAttention(id);
     }
     scheduleRefresh(0);
   });
@@ -428,6 +471,12 @@ export function apply(ctx, config = {}) {
       } else if (event.type === 'turn/end') {
         activeTools.delete(id);
         clearElevationAttention(id);
+        clearApprovalEventAttention(id);
+      }
+      if (event.type === 'approval/asked') {
+        addApprovalEventAttention(id, event.data);
+      } else if (event.type === 'approval/decided') {
+        clearApprovalEventAttention(id, event.data?.id === undefined ? undefined : String(event.data.id));
       }
       if (event.type === 'user/message' || event.type === 'turn/start' || event.type === 'assistant/message') {
         errors.delete(id);

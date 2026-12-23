@@ -49,10 +49,12 @@
 适配器负责把聚合后的状态、主会话和 `attention` 发布到快照。PowerToys 只显示，
 不重新推断工具语义。
 
-`needs_user` 必须带 `attention.kind` 和 `message`。DSH 在
+`needs_user` 必须带 `attention.kind` 和 `message`。DSH 同时在
 `approval/request`、`user-questions/request` 这两个 waterfall 监听器里登记 attention，
 **`finally` 时清除，且原样返回 `await next()` 的结果**，因此不改变审批/回答。
-Claude Code 在 `PermissionRequest`、`Notification(permission_prompt)`、
+但实际 DSH 的内置应答器可能先消费 waterfall，排在后面的观察者不会执行；因此 DSH
+内部审批弹窗还以持久的 `session/event` **`approval/asked` → `approval/decided`** 为准
+（见第 6 节）。Claude Code 在 `PermissionRequest`、`Notification(permission_prompt)`、
 `AskUserQuestion`、`ExitPlanMode` 等 hook 里设 attention，在 `PostToolUse`、
 `PermissionDenied`、`Stop` 等事件里清除。
 
@@ -117,11 +119,16 @@ UI 在 `StatusText.cs`：
 
 - `agent/created`、`agent/status`、`agent/disposed`：维护活 agent 状态与清理；
 - `approval/request`、`user-questions/request`：异步 waterfall，在 `try/finally` 中登记/清理
-  attention，并直接 return `await next()`；不修改结果；
+  attention，并直接 return `await next()`；不修改结果。它们可能在较早的应答器处被消费，
+  **不能单独依赖**；
+- `approval/asked` / `approval/decided`（`session/event`）：实际内部审批弹窗的可靠来源。
+  asked 按 `event.data.id` + `toolName` 增加 `approval` attention（消息
+  `等待批准：<toolName>`，不保存 reason／参数原文），decided 只移除对应 id 的 token；
+  `turn/end`、idle、dispose 时兜底清理。多个审批重叠时逐个决定不会提前清除；
 - `agent/error`：写入 error attention，下一次 running / 用户消息 / assistant 消息或状态变化
   时清理；
 - `session/event`：只对 title、todo、turn、request/header/context、model/selection、
-  tool/call/result 等事件触发 30ms 合并后的 `rebuild()`；
+  tool/call/result、approval/asked/decided 等事件触发 30ms 合并后的 `rebuild()`；
 - `tools/execute` **不参与**（避免拦截工具）；`tool/call`、`tool/result` 只用于更新简短
   activity 文本。
 
@@ -253,7 +260,7 @@ PowerToys 在退出时可能覆盖设置，所以脚本要求**先关闭 Command
   的 Debug 输出提交进仓库。
 - 提交前可做文本扫描（本地用户名、用户目录绝对路径、邮箱等）与解包 MSIX 二进制扫描；发布包里
   不应包含任何用户目录或姓名。
-- 测试：`node tests/run-tests.mjs`（23 项）和
+- 测试：`node tests/run-tests.mjs`（24 项）和
   `dotnet run --project extension/tests/AgentStatusDock.Tests.csproj -c Release`（35 checks）。
   它们覆盖协议聚合、心跳、DSH 投影/审批 waterfall、Claude hook 全周期、去重/隐私、
   C# 状态与文案、选择持久化和动态 provider 发现。

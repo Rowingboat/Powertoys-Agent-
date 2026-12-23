@@ -250,3 +250,51 @@ test('DSH shell tool calls that request Windows elevation become needs_user unti
   h.dispose();
   fs.rmSync(h.home, { recursive: true, force: true });
 });
+
+test('DSH durable approval events drive needs_user and clear when each approval is decided', async () => {
+  const h = createHarness();
+  apply(h.ctx, { home: h.home });
+  const approvalEvent = (type, data, seq) => h.emit('session/event', h.session, { type, seq, data });
+
+  approvalEvent('approval/asked', {
+    id: 'approval-1', toolName: 'pwsh', callId: 'call-approval-1',
+    reason: 'escalate sandbox: private command detail APPROVAL_SECRET',
+  }, 30);
+  await wait(90);
+  let snap = h.read();
+  assert.equal(snap.state, 'needs_user');
+  assert.equal(snap.attention.kind, 'approval');
+  assert.equal(snap.attention.message, '等待批准：pwsh');
+  assert.equal(JSON.stringify(snap).includes('APPROVAL_SECRET'), false, 'approval reason must not be copied into the snapshot');
+
+  approvalEvent('approval/decided', { id: 'approval-1', outcome: 'allowed-once' }, 31);
+  await wait(90);
+  snap = h.read();
+  assert.equal(snap.state, 'working');
+  assert.equal(snap.attention, null);
+
+  // Two overlapping approvals: clearing one must not hide the other.
+  approvalEvent('approval/asked', { id: 'approval-2', toolName: 'plugin_manager', callId: 'call-2' }, 32);
+  approvalEvent('approval/asked', { id: 'approval-3', toolName: 'pwsh', callId: 'call-3' }, 33);
+  await wait(90);
+  assert.equal(h.read().state, 'needs_user');
+  approvalEvent('approval/decided', { id: 'approval-2', outcome: 'rejected' }, 34);
+  await wait(90);
+  assert.equal(h.read().state, 'needs_user');
+  approvalEvent('approval/decided', { id: 'approval-3', outcome: 'allowed-once' }, 35);
+  await wait(90);
+  assert.equal(h.read().state, 'working');
+  assert.equal(h.read().attention, null);
+
+  // A missed decision must not stick after the turn ends.
+  approvalEvent('approval/asked', { id: 'approval-4', toolName: 'pwsh', callId: 'call-4' }, 36);
+  await wait(90);
+  assert.equal(h.read().state, 'needs_user');
+  h.emit('session/event', h.session, { type: 'turn/end', seq: 37, data: { turn: 1, reason: { kind: 'completed' } } });
+  await wait(90);
+  assert.equal(h.read().state, 'working');
+  assert.equal(h.read().attention, null);
+
+  h.dispose();
+  fs.rmSync(h.home, { recursive: true, force: true });
+});
