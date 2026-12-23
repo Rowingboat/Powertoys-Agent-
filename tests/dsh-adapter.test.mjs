@@ -192,3 +192,61 @@ test('DSH approval and question waterfalls become needs_user and clear without c
   h.dispose();
   fs.rmSync(h.home, { recursive: true, force: true });
 });
+
+test('DSH shell tool calls that request Windows elevation become needs_user until the call ends', async () => {
+  const h = createHarness();
+  apply(h.ctx, { home: h.home });
+  const marker = 'DSH_ELEVATION_MARKER_55b2';
+  const command = `powershell.exe -NoProfile -Command "Start-Process -FilePath cmd.exe -Verb RunAs -ArgumentList '/c echo ${marker}'"`;
+  const emitTool = (callId, name, args) => h.emit('session/event', h.session, {
+    type: 'tool/call', seq: 20, data: { callId, name, arguments: typeof args === 'string' ? args : JSON.stringify(args) },
+  });
+
+  emitTool('uac-1', 'pwsh', { description: 'Trigger UAC', command });
+  await wait(90);
+  let snap = h.read();
+  assert.equal(snap.state, 'needs_user');
+  assert.equal(snap.attention.kind, 'permission');
+  assert.match(snap.attention.message, /管理员权限.*UAC/);
+  assert.equal(snap.session.activity, snap.attention.message);
+  assert.equal(JSON.stringify(snap).includes(marker), false, 'command must not be stored in the snapshot');
+
+  h.emit('session/event', h.session, { type: 'tool/result', seq: 21, data: { message: { toolCallId: 'uac-1' } } });
+  await wait(90);
+  snap = h.read();
+  assert.equal(snap.state, 'working');
+  assert.equal(snap.attention, null);
+
+  // An interrupted turn must not leave a stale needs_user state behind.
+  emitTool('uac-2', 'pwsh', { command: 'gsudo systeminfo' });
+  await wait(90);
+  assert.equal(h.read().state, 'needs_user');
+  h.emit('session/event', h.session, { type: 'turn/end', seq: 22, data: { turn: 1, reason: { kind: 'interrupted' } } });
+  await wait(90);
+  assert.equal(h.read().state, 'working');
+  assert.equal(h.read().attention, null);
+
+  // Ordinary shell calls and non-shell tools do not trigger the heuristic.
+  emitTool('normal-1', 'pwsh', { command: 'Get-ChildItem' });
+  emitTool('normal-2', 'read_file', { command: 'Start-Process cmd -Verb RunAs' });
+  emitTool('normal-3', 'pwsh', { command: 'echo "sudo is only text here"' });
+  emitTool('broken-args', 'pwsh', '{not json');
+  await wait(90);
+  snap = h.read();
+  assert.equal(snap.state, 'working');
+  assert.equal(snap.attention, null);
+  assert.equal(snap.session.activity, '正在执行 pwsh');
+
+  // Idle clears any in-flight elevation attention as a last-resort cleanup.
+  emitTool('uac-3', 'pwsh', { command: 'Start-Process cmd.exe -Verb RunAs' });
+  await wait(90);
+  assert.equal(h.read().state, 'needs_user');
+  h.agent.status = 'idle';
+  h.emit('agent/status', { agent: h.agent, status: 'idle' });
+  await wait(90);
+  assert.equal(h.read().state, 'idle');
+  assert.equal(h.read().attention, null);
+
+  h.dispose();
+  fs.rmSync(h.home, { recursive: true, force: true });
+});

@@ -40,6 +40,35 @@ function shortError(error) {
   return truncateText(firstLine || '执行出错', 160);
 }
 
+const ELEVATION_SHELL_TOOLS = new Set(['pwsh', 'powershell', 'bash', 'sh', 'shell', 'cmd']);
+
+function toolArguments(raw) {
+  if (raw && typeof raw === 'object') return raw;
+  if (typeof raw !== 'string' || !raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Windows UAC is not a DSH event. If the model asks a shell tool to elevate,
+ * PreToolUse-style attention must be raised from the recorded tool/call
+ * arguments and held until that call's tool/result (or turn end). The command
+ * text is only inspected here; it is never written to the snapshot.
+ */
+function requestsWindowsElevation(toolName, rawArguments) {
+  if (!ELEVATION_SHELL_TOOLS.has(String(toolName ?? '').toLowerCase())) return false;
+  const input = toolArguments(rawArguments);
+  const command = typeof input?.command === 'string' ? input.command : '';
+  if (!command) return false;
+  if (/\bStart-Process\b[\s\S]*?-Verb\b\s*:?\s*['"]?RunAs\b/i.test(command)) return true;
+  if (/\bVerb\s*=\s*['"]RunAs['"]/i.test(command)) return true;
+  return /(?:^|[\r\n;|&(`])\s*(?:(?:&|\.)\s+)?(?:gsudo|sudo|runas)(?:\.exe)?\b/i.test(command);
+}
+
 /**
  * @param {import('node:fs').PathLike | string} config.home optional override for tests
  */
@@ -75,6 +104,8 @@ export function apply(ctx, config = {}) {
   const errors = new Map();
   // agentId -> Map<callId, toolName>
   const activeTools = new Map();
+  // agentId -> Map<callId, attention token> for explicit Windows elevation calls
+  const elevationTools = new Map();
   let disposed = false;
   let refreshTimer;
 
@@ -104,6 +135,36 @@ export function apply(ctx, config = {}) {
       return { kind: 'error', message: `执行出错：${errors.get(agentId)}`, since: nowIso() };
     }
     return null;
+  };
+
+  const addElevationAttention = (agentId, callId) => {
+    let map = elevationTools.get(agentId);
+    if (!map) {
+      map = new Map();
+      elevationTools.set(agentId, map);
+    }
+    if (map.has(callId)) return;
+    const token = addAttention(agentId, {
+      kind: 'permission',
+      message: '等待管理员权限：Windows UAC',
+      since: nowIso(),
+    });
+    map.set(callId, token);
+  };
+
+  const clearElevationAttention = (agentId, callId) => {
+    const map = elevationTools.get(agentId);
+    if (!map) return;
+    const entries = pendingFor(agentId, false);
+    const keys = callId === undefined ? [...map.keys()] : [callId];
+    for (const key of keys) {
+      const token = map.get(key);
+      if (token === undefined) continue;
+      map.delete(key);
+      entries?.delete(token);
+    }
+    if (map.size === 0) elevationTools.delete(agentId);
+    if (entries && entries.size === 0) pending.delete(agentId);
   };
 
   const titleFallback = (session) => {
@@ -274,13 +335,17 @@ export function apply(ctx, config = {}) {
       pending.delete(id);
       errors.delete(id);
       activeTools.delete(id);
+      elevationTools.delete(id);
     }
     scheduleRefresh(0);
   });
   ctx.on('agent/status', (payload) => {
     const id = payload?.agent?.id === undefined ? undefined : String(payload.agent.id);
     if (payload?.status === 'running' && id !== undefined) errors.delete(id);
-    if (payload?.status === 'idle' && id !== undefined) activeTools.delete(id);
+    if (payload?.status === 'idle' && id !== undefined) {
+      activeTools.delete(id);
+      clearElevationAttention(id);
+    }
     scheduleRefresh(0);
   });
   ctx.on('agent/error', (payload) => {
@@ -347,6 +412,9 @@ export function apply(ctx, config = {}) {
         }
         const callId = String(event.data?.callId ?? `seq:${event.seq ?? Date.now()}`);
         tools.set(callId, truncateText(event.data?.name ?? 'tool', 80));
+        if (requestsWindowsElevation(event.data?.name, event.data?.arguments)) {
+          addElevationAttention(id, callId);
+        }
       } else if (event.type === 'tool/result') {
         const data = event.data;
         const callId = data?.message?.toolCallId ?? data?.message?.source?.callId ?? data?.callId;
@@ -356,8 +424,10 @@ export function apply(ctx, config = {}) {
           else tools.clear();
           if (tools.size === 0) activeTools.delete(id);
         }
+        clearElevationAttention(id, callId === undefined ? undefined : String(callId));
       } else if (event.type === 'turn/end') {
         activeTools.delete(id);
+        clearElevationAttention(id);
       }
       if (event.type === 'user/message' || event.type === 'turn/start' || event.type === 'assistant/message') {
         errors.delete(id);

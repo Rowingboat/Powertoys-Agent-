@@ -210,6 +210,12 @@ Bash／PowerShell 的 `tool_input.command`，只识别显式写法：
 `needs_user`。要扩展识别，修改 `requestsWindowsElevation` 并在
 `tests/claude-hook.test.mjs` 的正反例里加覆盖。
 
+DSH 适配器（`adapters/dsh/index.js`）有同样的 `requestsWindowsElevation`，在
+`session/event` 的 `tool/call` 上检查 `data.name`（`pwsh`／`powershell`／`bash` 等
+shell 工具）与 `JSON.parse(data.arguments).command`。每个命中调用在 `elevationTools`
+里保存 attention token；对应 `tool/result`、`turn/end` 或 `agent/status: idle` 时
+清除。它不改任何 DSH waterfall 的返回值；`tests/dsh-adapter.test.mjs` 另有正反例。
+
 ## 8. `install.ps1` 与 `add-dock-band.mjs`
 
 `install.ps1` 不是项目运行时依赖，只是示例发布包的便利安装器。它检查管理员
@@ -247,7 +253,7 @@ PowerToys 在退出时可能覆盖设置，所以脚本要求**先关闭 Command
   的 Debug 输出提交进仓库。
 - 提交前可做文本扫描（本地用户名、用户目录绝对路径、邮箱等）与解包 MSIX 二进制扫描；发布包里
   不应包含任何用户目录或姓名。
-- 测试：`node tests/run-tests.mjs`（22 项）和
+- 测试：`node tests/run-tests.mjs`（23 项）和
   `dotnet run --project extension/tests/AgentStatusDock.Tests.csproj -c Release`（35 checks）。
   它们覆盖协议聚合、心跳、DSH 投影/审批 waterfall、Claude hook 全周期、去重/隐私、
   C# 状态与文案、选择持久化和动态 provider 发现。

@@ -107,11 +107,11 @@ provider id/name、state、liveness（heartbeat 或 session）、heartbeatAt、a
   DSH 版本的插件事件／投影可能变化；Claude Code 的 hooks／转录结构变化也可能需要更新适配器。
 - **Claude Code 异常强杀可能残留最后状态**：它用会话模式，不依赖心跳；没有收到
   `SessionEnd` 时可能仍显示旧状态。重开会话或重新运行 hook 安装器通常可恢复。
-- **Windows UAC 提权是命令级识别**：Claude Code 的 hooks 收不到 Windows UAC 弹窗事件，
-  适配器在 `PreToolUse` 的 Bash／PowerShell 命令中识别显式提权写法（`Start-Process
-  ... -Verb RunAs`、`gsudo`、`sudo`、`runas`、`StartInfo.Verb = "RunAs"`），此时显示
-  `Claude · 需要操作` / `等待管理员权限：Windows UAC`，直到该工具调用结束。由脚本内部、
-  GUI 安装包或其它间接方式触发的 UAC 可能识别不到。
+- **Windows UAC 提权是命令级识别**：Windows UAC 弹窗不会触发适配器事件。Claude Code
+  适配器在 `PreToolUse` 的 Bash／PowerShell 命令、DSH 适配器在 `tool/call` 的 `pwsh`
+  参数中识别显式提权写法（`Start-Process ... -Verb RunAs`、`gsudo`、`sudo`、`runas`、
+  `StartInfo.Verb = "RunAs"`），此时显示 `需要操作` / `等待管理员权限：Windows UAC`，
+  直到该工具调用结束。由脚本内部、GUI 安装包或其它间接方式触发的 UAC 可能识别不到。
 - **上下文用量是近似值**：DSH 用投影估算（标“约”）；Claude Code 从最后一条 assistant 的
   usage 计算，上限取 Claude Code 提供的 context window。拿不到数据时只显示已有字段。
 - **Token 是本会话累计值**：来自 DSH 投影或 Claude 转录并去重 `message.id`；不是账单金额。
