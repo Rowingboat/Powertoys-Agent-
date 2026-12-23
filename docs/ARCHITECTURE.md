@@ -178,7 +178,7 @@ DSH 插件在 profile 里是本地目录安装；改完后通过插件页重新�
 |---|---|
 | `SessionStart` | `idle`；source=clear 时清空任务 |
 | `UserPromptSubmit` | `working`，清 attention/activity；若旧任务全部 completed 则清空旧清单 |
-| `PreToolUse` | `working` 并记 activity；`TodoWrite` 替换任务列表；`TaskUpdate` 更新任务；`AskUserQuestion` → question；`ExitPlanMode` → plan_review |
+| `PreToolUse` | `working` 并记 activity；`TodoWrite` 替换任务列表；`TaskUpdate` 更新任务；`AskUserQuestion` → question；`ExitPlanMode` → plan_review；Bash／PowerShell 的显式提权命令 → `permission` attention（见下） |
 | `PermissionRequest` | `needs_user` + `permission` attention，只显示工具名，不写完整命令 |
 | `Notification` | `permission_prompt` → permission；`elicitation_*` / `agent_needs_input` → question；`idle_prompt` 不设 |
 | `PostToolUse` / `PostToolUseFailure` / `PermissionDenied` | 清除 attention，回到 `working` |
@@ -190,6 +190,25 @@ DSH 插件在 profile 里是本地目录安装；改完后通过插件页重新�
 `buildPatch` 把内部状态映射成协议字段：`title`、`state`、`attention`、`model`、
 `context`（`estimated: true`）、`tokens`、`tasks`。`contextWindowLimit` 来自 hook 的
 `context_window.context_window_size`；缺失时不显示百分比。
+
+### Windows UAC 提权提示
+
+Claude Code 自己的权限提示和 Windows 的 UAC 是两层：Claude 可能已经自动放行
+`Start-Process ... -Verb RunAs`，随后 Bash 停在系统 UAC 弹窗上；UAC 不会向 Claude
+hooks 发送事件，所以只在 `PermissionRequest` 上标 `needs_user` 会漏掉这段等待。
+`requestsWindowsElevation(tool, toolInput)`（在 `hook.mjs`）在 `PreToolUse` 中检查
+Bash／PowerShell 的 `tool_input.command`，只识别显式写法：
+
+- `Start-Process ... -Verb RunAs`，或 `StartInfo.Verb = "RunAs"`；
+- 位于命令起始、或 `;`、`|`、`&`、括号后的 `gsudo` / `sudo` / `runas(.exe)`。
+
+命中时设置 `state: needs_user`、`attention.kind: permission`、消息
+`等待管理员权限：Windows UAC`，不把命令原文写进状态。`PostToolUse` /
+`PostToolUseFailure` / `PermissionDenied` 清除它并回到 `working`，随后的 `Stop`
+回到 `idle`。这是启发式而不是通用 UAC 监听：通过脚本内部、GUI 安装包或动态生成的
+命令触发的 UAC 可能识别不到；用户批准 UAC 后，在该工具调用返回前状态仍会保持
+`needs_user`。要扩展识别，修改 `requestsWindowsElevation` 并在
+`tests/claude-hook.test.mjs` 的正反例里加覆盖。
 
 ## 8. `install.ps1` 与 `add-dock-band.mjs`
 
@@ -228,7 +247,7 @@ PowerToys 在退出时可能覆盖设置，所以脚本要求**先关闭 Command
   的 Debug 输出提交进仓库。
 - 提交前可做文本扫描（本地用户名、用户目录绝对路径、邮箱等）与解包 MSIX 二进制扫描；发布包里
   不应包含任何用户目录或姓名。
-- 测试：`node tests/run-tests.mjs`（20 项）和
+- 测试：`node tests/run-tests.mjs`（22 项）和
   `dotnet run --project extension/tests/AgentStatusDock.Tests.csproj -c Release`（35 checks）。
   它们覆盖协议聚合、心跳、DSH 投影/审批 waterfall、Claude hook 全周期、去重/隐私、
   C# 状态与文案、选择持久化和动态 provider 发现。

@@ -140,6 +140,76 @@ test('Claude Code hook lifecycle emits the expected state and details', () => {
   assert.equal(snap.attention, null);
 });
 
+test('Windows elevation commands become needs_user until the tool returns', () => {
+  const home = tempHome();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-status-claude-transcript-'));
+  const transcript = path.join(dir, 'session.jsonl');
+  fs.writeFileSync(transcript, '');
+  const base = { session_id: 'session-elevation', transcript_path: transcript, cwd: 'C:\\work' };
+  runHook(home, { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'Do an elevated check' });
+
+  const marker = 'ELEVATION_TEST_MARKER_9c6a';
+  const command = `powershell.exe -NoProfile -Command "Start-Process -FilePath cmd.exe -Verb RunAs -ArgumentList '/c echo ${marker}'"`;
+  runHook(home, {
+    ...base,
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'elevated-1',
+    tool_input: { command, description: 'Trigger UAC' },
+  });
+  let snap = readSnapshot(home);
+  assert.equal(snap.state, 'needs_user');
+  assert.equal(snap.attention.kind, 'permission');
+  assert.match(snap.attention.message, /管理员权限.*UAC/);
+  assert.equal(JSON.stringify(snap).includes(marker), false, 'elevation command must not be copied into snapshots');
+
+  runHook(home, {
+    ...base,
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Bash',
+    tool_use_id: 'elevated-1',
+    tool_input: {},
+    tool_response: {},
+  });
+  snap = readSnapshot(home);
+  assert.equal(snap.state, 'working');
+  assert.equal(snap.attention, null);
+  runHook(home, { ...base, hook_event_name: 'Stop' });
+  assert.equal(readSnapshot(home).state, 'idle');
+});
+
+test('Windows elevation detection covers common commands without flagging ordinary ones', () => {
+  const home = tempHome();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-status-claude-transcript-'));
+  const transcript = path.join(dir, 'session.jsonl');
+  fs.writeFileSync(transcript, '');
+  const base = { session_id: 'session-elevation-patterns', transcript_path: transcript };
+  runHook(home, { ...base, hook_event_name: 'SessionStart', source: 'startup' });
+
+  const positives = [
+    "Start-Process powershell -Verb:'RunAs' -ArgumentList '-NoProfile'",
+    'gsudo npm install -g something',
+    'runas.exe /user:Administrator cmd.exe',
+    'sudo apt-get update',
+    "$p.StartInfo.Verb = 'RunAs'; $p.Start()",
+  ];
+  for (const command of positives) {
+    runHook(home, { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    let snap = readSnapshot(home);
+    assert.equal(snap.state, 'needs_user', command);
+    assert.equal(snap.attention.kind, 'permission', command);
+    runHook(home, { ...base, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {}, tool_response: {} });
+    assert.equal(readSnapshot(home).state, 'working', command);
+  }
+
+  for (const command of ['Start-Process notepad.exe', 'echo "sudo is only text here"', 'git status']) {
+    runHook(home, { ...base, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    const snap = readSnapshot(home);
+    assert.equal(snap.state, 'working', command);
+    assert.equal(snap.attention, null, command);
+  }
+});
+
 test('transcript usage deduplicates message ids and keeps only the latest sample', () => {
   const home = tempHome();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-status-claude-transcript-'));

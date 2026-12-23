@@ -257,6 +257,7 @@ node .\bin\agent-status.mjs new-adapter <id> --name "<显示名>"
 | `CsWinRT` 报找不到 Windows SDK | 安装 Windows SDK 10.0.26100，或参见 3.4 的 `-WinMdPath` 绕法 |
 | 扩展安装成功但加载失败 | 确认 PowerToys 版本支持 Dock band（0.102+）；执行 `Reload` 或重启 PowerToys / Command Palette；检查 `%LOCALAPPDATA%\AgentStatusDock\providers` 中快照格式 |
 | Claude Code 不更新 | 确认运行 `node --version` 正常、hook 路径存在于 `settings.json`、已经重开会话；看 `adapters\claude-code\hook-errors.log` |
+| Claude Code 执行提权命令时显示“需要操作” | 属预期：Windows UAC 正在等待用户。适配器识别 `Start-Process -Verb RunAs`、`gsudo`、`sudo`、`runas`、`StartInfo.Verb = "RunAs"` 等显式命令；间接 UAC 弹窗可能识别不到，见 `docs/ARCHITECTURE.md` 的“Windows UAC 提权提示” |
 | 选 Claude Code 没立即切换 | 默认 `SingleClickActivates=False`；先点选那一行，再按 Enter。可在 Command Palette 常规设置中开启单击激活 |
 | `x-cmdpal://reload` 没反应 | 该链接要在 Command Palette 设置里开启外部 reload；直接运行 `Reload` 命令更简单 |
 | 上下文百分比不显示 | 工具尚未返回 usage/context window；不猜值，显示已有 token 数。稍后再看或检查对应工具的版本和日志 |

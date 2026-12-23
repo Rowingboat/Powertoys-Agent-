@@ -295,6 +295,22 @@ function clearAttention(state, stateName = 'working') {
   state.activity = null;
 }
 
+/**
+ * Windows UAC is a desktop prompt outside Claude Code's hook system. A Bash
+ * command that asks for elevation therefore produces no further hook event
+ * while it waits for the user. Recognise the common explicit elevation forms
+ * in the tool input at PreToolUse so the Dock can show "needs user" until the
+ * tool call returns. The command text itself is never copied to our state.
+ */
+function requestsWindowsElevation(tool, toolInput) {
+  if (tool !== 'Bash' && tool !== 'PowerShell') return false;
+  const command = typeof toolInput?.command === 'string' ? toolInput.command : '';
+  if (!command) return false;
+  if (/\bStart-Process\b[\s\S]*?-Verb\b\s*:?\s*['"]?RunAs\b/i.test(command)) return true;
+  if (/\bVerb\s*=\s*['"]RunAs['"]/i.test(command)) return true;
+  return /(?:^|[\r\n;|&(`])\s*(?:(?:&|\.)\s+)?(?:gsudo|sudo|runas)(?:\.exe)?\b/i.test(command);
+}
+
 /** Apply one hook event to the in-memory session object. Returns false when the session is over. */
 function applyEvent(state, input) {
   const type = input.hook_event_name;
@@ -335,6 +351,8 @@ function applyEvent(state, input) {
         addAttention(state, 'question', '等待回答：Claude 需要你的选择');
       } else if (tool === 'ExitPlanMode') {
         addAttention(state, 'plan_review', '等待确认：Claude 的计划');
+      } else if (requestsWindowsElevation(tool, input.tool_input)) {
+        addAttention(state, 'permission', '等待管理员权限：Windows UAC');
       } else {
         if (state.attention?.kind !== 'question' && state.attention?.kind !== 'plan_review') {
           state.attention = null;
